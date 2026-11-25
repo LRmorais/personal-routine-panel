@@ -141,6 +141,39 @@ export function useTasks(date: string = todayDateString()) {
     })
   }
 
+  /** Creates the same task once per date, each landing at the top of that day's queue. */
+  const addTaskToDates = async (title: string, dates: string[]) => {
+    const capitalized = capitalizeFirst(title)
+    const uniqueDates = Array.from(new Set(dates))
+    if (!capitalized || uniqueDates.length === 0) return
+    const topOrders = await Promise.all(
+      uniqueDates.map(async (planDate) => {
+        const snapshot = await getDocs(
+          query(collection(db, 'users', user.uid, 'tasks'), where('planDate', '==', planDate)),
+        )
+        const orders = snapshot.docs
+          .map((d) => d.data().order)
+          .filter((o): o is number => typeof o === 'number')
+        return orders.length ? Math.min(...orders) - 1 : 0
+      }),
+    )
+    const batch = writeBatch(db)
+    uniqueDates.forEach((planDate, i) => {
+      batch.set(doc(collection(db, 'users', user.uid, 'tasks')), {
+        title: capitalized,
+        notes: null,
+        planDate,
+        originDate: planDate,
+        status: 'pending' satisfies TaskStatus,
+        pushCount: 0,
+        sourceInboxItemId: null,
+        order: topOrders[i],
+        createdAt: serverTimestamp(),
+      })
+    })
+    return batch.commit()
+  }
+
   const updateTaskNotes = (id: string, notes: string) =>
     updateDoc(doc(db, 'users', user.uid, 'tasks', id), { notes: capitalizeFirst(notes) || null })
 
@@ -242,6 +275,7 @@ export function useTasks(date: string = todayDateString()) {
     loading,
     error,
     addTask,
+    addTaskToDates,
     completeTask,
     startTask,
     pauseTask,

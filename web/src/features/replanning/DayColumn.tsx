@@ -3,7 +3,14 @@ import { ActionSheet } from '../../components/ActionSheet'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { DragHandle, SortableList } from '../../components/SortableList'
 import { fireConfettiFrom } from '../../lib/confetti'
-import { tomorrowDateString } from '../../lib/dates'
+import {
+  addDays,
+  dayNumberLabel,
+  formatDayLabel,
+  shortWeekdayLabel,
+  tomorrowDateString,
+  weekdayNumber,
+} from '../../lib/dates'
 import { REPLAN_REASONS, useReplanHistory, useTasks, type ReplanReason, type TaskItem } from './useTasks'
 
 function PushTaskPanel({
@@ -167,6 +174,79 @@ function DurationPanel({
       <button onClick={onCancel} className="mt-2 text-sm text-slate-400 active:text-slate-200">
         Cancelar
       </button>
+    </div>
+  )
+}
+
+const PICKER_DAYS = 14
+
+function MultiDayPicker({
+  startDate,
+  selected,
+  onToggle,
+  onSelect,
+}: {
+  startDate: string
+  selected: Set<string>
+  onToggle: (date: string) => void
+  onSelect: (dates: string[]) => void
+}) {
+  const days = Array.from({ length: PICKER_DAYS }, (_, i) => addDays(startDate, i))
+  const weekdays = days.filter((d) => {
+    const n = weekdayNumber(d)
+    return n >= 1 && n <= 5
+  })
+
+  return (
+    <div className="mt-2 rounded-xl border border-blue-500/40 bg-blue-950/30 p-3">
+      <p className="text-xs font-medium text-slate-300">Em quais dias criar essa tarefa?</p>
+      <div className="mt-2 grid grid-cols-7 gap-1.5">
+        {days.map((d) => {
+          const on = selected.has(d)
+          const weekend = weekdayNumber(d) === 0 || weekdayNumber(d) === 6
+          return (
+            <button
+              key={d}
+              type="button"
+              onClick={() => onToggle(d)}
+              aria-pressed={on}
+              className={`flex flex-col items-center rounded-lg py-1.5 text-[10px] font-semibold transition active:scale-95 ${
+                on
+                  ? 'btn-primary text-white'
+                  : weekend
+                    ? 'bg-slate-800/60 text-slate-500'
+                    : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              <span>{shortWeekdayLabel(d).slice(0, 3)}</span>
+              <span className="text-sm leading-tight">{dayNumberLabel(d)}</span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => onSelect(weekdays)}
+          className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300 active:bg-slate-700"
+        >
+          Dias úteis
+        </button>
+        <button
+          type="button"
+          onClick={() => onSelect(days)}
+          className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300 active:bg-slate-700"
+        >
+          Todos
+        </button>
+        <button
+          type="button"
+          onClick={() => onSelect([startDate])}
+          className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300 active:bg-slate-700"
+        >
+          Só {formatDayLabel(startDate).toLowerCase()}
+        </button>
+      </div>
     </div>
   )
 }
@@ -351,6 +431,7 @@ export function DayColumn({
     loading,
     error,
     addTask,
+    addTaskToDates,
     completeTask,
     startTask,
     pauseTask,
@@ -366,6 +447,8 @@ export function DayColumn({
     movePendingTask,
   } = useTasks(date)
   const [title, setTitle] = useState('')
+  const [multiDayOpen, setMultiDayOpen] = useState(false)
+  const [selectedDates, setSelectedDates] = useState<Set<string>>(new Set())
   const [pushingTaskId, setPushingTaskId] = useState<string | null>(null)
   const [duplicatingTaskId, setDuplicatingTaskId] = useState<string | null>(null)
   const [durationTaskId, setDurationTaskId] = useState<string | null>(null)
@@ -377,9 +460,33 @@ export function DayColumn({
   const [bulkDuplicating, setBulkDuplicating] = useState(false)
   const menuTask = tasks.find((t) => t.id === menuTaskId) ?? null
 
+  const toggleMultiDay = () => {
+    if (multiDayOpen) {
+      setMultiDayOpen(false)
+      return
+    }
+    setSelectedDates(new Set([date]))
+    setMultiDayOpen(true)
+  }
+
+  const toggleDate = (d: string) =>
+    setSelectedDates((prev) => {
+      const next = new Set(prev)
+      if (next.has(d)) next.delete(d)
+      else next.add(d)
+      return next
+    })
+
+  const useMultiDay = multiDayOpen && selectedDates.size > 0 && !(selectedDates.size === 1 && selectedDates.has(date))
+
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    addTask(title)
+    if (useMultiDay) {
+      addTaskToDates(title, Array.from(selectedDates))
+      setMultiDayOpen(false)
+    } else {
+      addTask(title)
+    }
     setTitle('')
   }
 
@@ -450,13 +557,35 @@ export function DayColumn({
           className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-slate-100 placeholder:text-slate-500"
         />
         <button
-          type="submit"
-          disabled={!title.trim()}
-          className="shrink-0 rounded-lg btn-primary px-4 py-2.5 font-medium text-white active:bg-blue-700 disabled:opacity-50"
+          type="button"
+          onClick={toggleMultiDay}
+          aria-label="Criar em vários dias"
+          aria-pressed={multiDayOpen}
+          className={`flex shrink-0 items-center justify-center rounded-lg border px-3 text-lg ${
+            multiDayOpen
+              ? 'border-blue-400 bg-blue-500/20 text-blue-200'
+              : 'border-slate-700 bg-slate-900 text-slate-400 active:bg-slate-800'
+          }`}
         >
-          Adicionar
+          📅
+        </button>
+        <button
+          type="submit"
+          disabled={!title.trim() || (multiDayOpen && selectedDates.size === 0)}
+          className="shrink-0 rounded-lg btn-primary px-4 py-2.5 font-medium text-white disabled:opacity-50"
+        >
+          {useMultiDay ? `Criar em ${selectedDates.size} dia${selectedDates.size === 1 ? "" : "s"}` : 'Adicionar'}
         </button>
       </form>
+
+      {multiDayOpen && (
+        <MultiDayPicker
+          startDate={date}
+          selected={selectedDates}
+          onToggle={toggleDate}
+          onSelect={(dates) => setSelectedDates(new Set(dates))}
+        />
+      )}
 
       <ErrorBanner message={error} />
 
