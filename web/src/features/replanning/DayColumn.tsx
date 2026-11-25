@@ -178,6 +178,41 @@ function DurationPanel({
   )
 }
 
+function GroupHeader({
+  label,
+  count,
+  selectionMode,
+  allSelected,
+  onToggleAll,
+}: {
+  label: string
+  count: number
+  selectionMode: boolean
+  allSelected: boolean
+  onToggleAll: () => void
+}) {
+  return (
+    <div className="flex items-center justify-between">
+      <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+        {label} · {count}
+      </p>
+      {selectionMode && (
+        <button onClick={onToggleAll} className="flex items-center gap-1.5">
+          <span className="text-xs text-slate-400">{allSelected ? 'Desmarcar' : 'Marcar todas'}</span>
+          <span
+            aria-label={`Selecionar todas (${label})`}
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 text-xs text-white ${
+              allSelected ? 'border-purple-500 bg-purple-500' : 'border-slate-600'
+            }`}
+          >
+            {allSelected && '✓'}
+          </span>
+        </button>
+      )}
+    </div>
+  )
+}
+
 const PICKER_DAYS = 14
 
 function MultiDayPicker({
@@ -524,8 +559,15 @@ export function DayColumn({
       return next
     })
 
-  const allSelected = tasks.length > 0 && selectedIds.size === tasks.length
-  const toggleSelectAll = () => setSelectedIds(allSelected ? new Set() : new Set(tasks.map((t) => t.id)))
+  // "Marcar todas" works per section (pending / done / not done), never across them.
+  const isGroupSelected = (list: TaskItem[]) => list.length > 0 && list.every((t) => selectedIds.has(t.id))
+  const toggleGroup = (list: TaskItem[]) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (list.every((t) => next.has(t.id))) list.forEach((t) => next.delete(t.id))
+      else list.forEach((t) => next.add(t.id))
+      return next
+    })
 
   const onBulkDelete = () => {
     cancelTasks(Array.from(selectedIds))
@@ -610,17 +652,6 @@ export function DayColumn({
         <div className="mt-3 flex items-center gap-2">
           {selectionMode ? (
             <>
-              <button onClick={toggleSelectAll} className="flex items-center gap-1.5">
-                <span
-                  aria-label="Selecionar todas"
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 text-xs text-white ${
-                    allSelected ? 'border-purple-500 bg-purple-500' : 'border-slate-600'
-                  }`}
-                >
-                  {allSelected && '✓'}
-                </span>
-                <span className="text-xs text-slate-400">Todos</span>
-              </button>
               <span className="text-xs text-slate-400">{selectedIds.size} selecionada(s)</span>
               <div className="ml-auto flex items-center gap-2">
                 <button
@@ -671,6 +702,16 @@ export function DayColumn({
         {loading && <p className="text-sm text-slate-500">Carregando...</p>}
         {!loading && tasks.length === 0 && (
           <p className="text-sm text-slate-500">Nenhuma tarefa nesse dia ainda.</p>
+        )}
+
+        {selectionMode && pending.length > 0 && (
+          <GroupHeader
+            label="Pendentes"
+            count={pending.length}
+            selectionMode
+            allSelected={isGroupSelected(pending)}
+            onToggleAll={() => toggleGroup(pending)}
+          />
         )}
 
         <SortableList
@@ -780,9 +821,13 @@ export function DayColumn({
 
         {done.length > 0 && (
           <div className="mt-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Concluídas · {done.length} 🎉
-            </p>
+            <GroupHeader
+              label="Concluídas"
+              count={done.length}
+              selectionMode={selectionMode}
+              allSelected={isGroupSelected(done)}
+              onToggleAll={() => toggleGroup(done)}
+            />
             <div className="mt-2 flex flex-col gap-2">
               {done.map((task) =>
                 editingTaskId === task.id ? (
@@ -827,9 +872,13 @@ export function DayColumn({
 
         {notDone.length > 0 && (
           <div className="mt-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Não concluídas · {notDone.length}
-            </p>
+            <GroupHeader
+              label="Não concluídas"
+              count={notDone.length}
+              selectionMode={selectionMode}
+              allSelected={isGroupSelected(notDone)}
+              onToggleAll={() => toggleGroup(notDone)}
+            />
             <div className="mt-2 flex flex-col gap-2">
               {notDone.map((task) =>
                 editingTaskId === task.id ? (
