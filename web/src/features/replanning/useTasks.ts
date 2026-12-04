@@ -50,6 +50,8 @@ export type TaskItem = {
   order?: number
   durationHours?: number | null
   sourceWorkTaskId?: string | null
+  /** Top priority ("fogo"). Only one level for now. */
+  priority?: boolean
 }
 
 export type ReplanHistoryEntry = {
@@ -201,6 +203,9 @@ export function useTasks(date: string = todayDateString()) {
       status: 'pending' satisfies TaskStatus,
     })
 
+  const setTaskPriority = (id: string, priority: boolean) =>
+    updateDoc(doc(db, 'users', user.uid, 'tasks', id), { priority })
+
   const markNotDone = (id: string) =>
     updateDoc(doc(db, 'users', user.uid, 'tasks', id), {
       status: 'not_done' satisfies TaskStatus,
@@ -239,6 +244,7 @@ export function useTasks(date: string = todayDateString()) {
         status: 'pending' satisfies TaskStatus,
         pushCount: 0,
         sourceInboxItemId: null,
+        priority: task.priority ?? false,
         order: baseOrder + i,
         createdAt: serverTimestamp(),
       })
@@ -280,6 +286,7 @@ export function useTasks(date: string = todayDateString()) {
     startTask,
     pauseTask,
     markNotDone,
+    setTaskPriority,
     cancelTask,
     cancelTasks,
     pushTaskToTomorrow,

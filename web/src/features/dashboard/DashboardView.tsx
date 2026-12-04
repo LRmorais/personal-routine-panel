@@ -97,8 +97,9 @@ function TodayFocus({ onOpen }: { onOpen: () => void }) {
   const today = todayDateString()
   const { tasks, loading, completeTask } = useTasks(today)
   const pending = tasks.filter((t) => t.status === 'pending' || t.status === 'in_progress')
-  // Tasks already in progress come first: finishing what's started beats starting more.
-  const focus = [...pending].sort((a, b) => Number(b.status === 'in_progress') - Number(a.status === 'in_progress')).slice(0, 5)
+  // Priority (🔥) first, then what's already in progress: finishing what's started beats starting more.
+  const rank = (t: (typeof pending)[number]) => (t.priority ? 2 : 0) + (t.status === 'in_progress' ? 1 : 0)
+  const focus = [...pending].sort((a, b) => rank(b) - rank(a)).slice(0, 5)
 
   return (
     <Section title="Foco de hoje" icon="🎯" action="Abrir dia" onAction={onOpen}>
@@ -118,7 +119,11 @@ function TodayFocus({ onOpen }: { onOpen: () => void }) {
           <li
             key={task.id}
             className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${
-              task.status === 'in_progress' ? 'border border-blue-500/60 bg-blue-950/40' : 'bg-slate-800/60'
+              task.priority
+                ? 'priority-glow border border-red-500/80 bg-red-950/40'
+                : task.status === 'in_progress'
+                  ? 'border border-blue-500/60 bg-blue-950/40'
+                  : 'bg-slate-800/60'
             }`}
           >
             <button
@@ -129,7 +134,10 @@ function TodayFocus({ onOpen }: { onOpen: () => void }) {
               aria-label="Concluir"
               className="h-7 w-7 shrink-0 rounded-full border-2 border-slate-500 transition active:scale-90 active:border-green-400"
             />
-            <span className="min-w-0 flex-1 truncate text-sm text-slate-100">{task.title}</span>
+            <span className="min-w-0 flex-1 truncate text-sm text-slate-100">
+              {task.priority && <span className="mr-1.5 inline-block animate-flame">🔥</span>}
+              {task.title}
+            </span>
             {task.status === 'in_progress' && <span className="text-xs text-blue-300">em andamento</span>}
           </li>
         ))}

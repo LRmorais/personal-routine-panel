@@ -198,3 +198,21 @@ textarea:focus {
     padding-bottom: 0.25rem;
   }
 }
+
+/* Top-priority tasks: a red/orange glow that breathes around the card. */
+@keyframes priority-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgb(239 68 68 / 0.55),
+      0 0 14px -4px rgb(249 115 22 / 0.7);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px rgb(239 68 68 / 0),
+      0 0 26px 0 rgb(249 115 22 / 0.55);
+  }
+}
+.priority-glow {
+  animation: priority-pulse 1.8s ease-in-out infinite;
+}

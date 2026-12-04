@@ -471,6 +471,7 @@ export function DayColumn({
     startTask,
     pauseTask,
     markNotDone,
+    setTaskPriority,
     cancelTask,
     cancelTasks,
     pushTaskToTomorrow,
@@ -720,7 +721,9 @@ export function DayColumn({
           rowClassName={(task) =>
             pushingTaskId === task.id || duplicatingTaskId === task.id || editingTaskId === task.id
               ? ''
-              : task.status === 'in_progress'
+              : task.priority
+                ? 'priority-glow rounded-2xl border border-red-500/80 bg-red-950/40 px-3.5 py-3'
+                : task.status === 'in_progress'
                 ? 'rounded-2xl border border-blue-500/70 bg-blue-950/40 px-3.5 py-3 shadow-[0_0_20px_-8px_rgb(139_92_246/0.8)]'
                 : 'card px-3.5 py-3'
           }
@@ -783,6 +786,11 @@ export function DayColumn({
                     }
                     className="min-w-0 flex-1 text-left text-slate-100"
                   >
+                    {task.priority && (
+                      <span className="mr-1.5 inline-block animate-flame" aria-label="Prioridade">
+                        🔥
+                      </span>
+                    )}
                     <span className="break-words">{task.title}</span>
                     {task.status === 'in_progress' && (
                       <span className="ml-2 text-xs text-blue-400">em andamento</span>
@@ -936,6 +944,9 @@ export function DayColumn({
                 ]
               : [
                   { label: 'Editar', onClick: () => setEditingTaskId(menuTask.id) },
+                  menuTask.priority
+                    ? { label: 'Remover prioridade', onClick: () => setTaskPriority(menuTask.id, false) }
+                    : { label: '🔥 Marcar como prioridade', onClick: () => setTaskPriority(menuTask.id, true) },
                   menuTask.status === 'in_progress'
                     ? { label: 'Pausar', onClick: () => pauseTask(menuTask.id) }
                     : { label: 'Iniciar', onClick: () => startTask(menuTask.id) },
