@@ -721,7 +721,9 @@ export function DayColumn({
           rowClassName={(task) =>
             pushingTaskId === task.id || duplicatingTaskId === task.id || editingTaskId === task.id
               ? ''
-              : task.priority
+              : task.priority && task.status === 'in_progress'
+                ? 'priority-glow-active rounded-2xl border border-fuchsia-500/80 bg-gradient-to-br from-red-950/50 to-blue-950/50 px-3.5 py-3'
+                : task.priority
                 ? 'priority-glow rounded-2xl border border-red-500/80 bg-red-950/40 px-3.5 py-3'
                 : task.status === 'in_progress'
                 ? 'rounded-2xl border border-blue-500/70 bg-blue-950/40 px-3.5 py-3 shadow-[0_0_20px_-8px_rgb(139_92_246/0.8)]'

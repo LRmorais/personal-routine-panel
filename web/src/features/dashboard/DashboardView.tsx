@@ -119,7 +119,9 @@ function TodayFocus({ onOpen }: { onOpen: () => void }) {
           <li
             key={task.id}
             className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${
-              task.priority
+              task.priority && task.status === 'in_progress'
+                ? 'priority-glow-active border border-fuchsia-500/80 bg-gradient-to-br from-red-950/50 to-blue-950/50'
+                : task.priority
                 ? 'priority-glow border border-red-500/80 bg-red-950/40'
                 : task.status === 'in_progress'
                   ? 'border border-blue-500/60 bg-blue-950/40'

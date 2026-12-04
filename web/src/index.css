@@ -216,3 +216,22 @@ textarea:focus {
 .priority-glow {
   animation: priority-pulse 1.8s ease-in-out infinite;
 }
+
+/* Priority task that is also in progress: the glow alternates fire-red and the
+   violet used for "em andamento", so both states read at a glance. */
+@keyframes priority-pulse-active {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgb(239 68 68 / 0.55),
+      0 0 16px -2px rgb(249 115 22 / 0.7);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px rgb(139 92 246 / 0),
+      0 0 26px 2px rgb(139 92 246 / 0.75);
+  }
+}
+.priority-glow-active {
+  animation: priority-pulse-active 1.8s ease-in-out infinite;
+}
