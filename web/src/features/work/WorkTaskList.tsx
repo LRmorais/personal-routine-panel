@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ActionSheet } from '../../components/ActionSheet'
+import { ConfirmSheet } from '../../components/ConfirmSheet'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { DragHandle, SortableList } from '../../components/SortableList'
 import { fireConfettiFrom } from '../../lib/confetti'
@@ -170,6 +171,7 @@ export function WorkTaskList({
     scheduleForToday,
   } =useWorkTasks(clientId)
   const [title, setTitle] = useState('')
+  const [confirmingClear, setConfirmingClear] = useState(false)
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
   const [menuTaskId, setMenuTaskId] = useState<string | null>(null)
@@ -303,14 +305,10 @@ export function WorkTaskList({
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Concluídas · {done.length} 🎉</p>
               <button
-                onClick={() => {
-                  if (window.confirm(`Limpar ${done.length} tarefa(s) concluída(s) de ${clientName}?`)) {
-                    clearDoneTasks()
-                  }
-                }}
-                className="text-xs text-slate-400 active:text-red-400"
+                onClick={() => setConfirmingClear(true)}
+                className="rounded-full bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-300 active:bg-red-950 active:text-red-300"
               >
-                Limpar
+                🧹 Limpar
               </button>
             </div>
             <div className="mt-2 flex flex-col gap-2">
@@ -350,6 +348,20 @@ export function WorkTaskList({
           </div>
         )}
       </div>
+
+      {confirmingClear && (
+        <ConfirmSheet
+          icon="🧹"
+          title="Limpar concluídas?"
+          message={`${done.length} tarefa${done.length === 1 ? '' : 's'} concluída${done.length === 1 ? '' : 's'} de ${clientName} ${done.length === 1 ? 'será excluída' : 'serão excluídas'} para sempre. As tarefas pendentes não são afetadas.`}
+          confirmLabel={`Limpar ${done.length}`}
+          onCancel={() => setConfirmingClear(false)}
+          onConfirm={() => {
+            clearDoneTasks()
+            setConfirmingClear(false)
+          }}
+        />
+      )}
 
       {menuTask && (
         <ActionSheet
