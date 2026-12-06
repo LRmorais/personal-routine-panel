@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ActionSheet } from '../../components/ActionSheet'
+import { DateSheet, dateShortcuts } from '../../components/DateSheet'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { DragHandle, SortableList } from '../../components/SortableList'
 import { fireConfettiFrom } from '../../lib/confetti'
@@ -8,33 +9,27 @@ import { useTasks } from '../replanning/useTasks'
 import { useInboxItems, type InboxItem } from './useInboxItems'
 
 function SchedulePicker({
+  itemText,
   onPick,
   onCancel,
 }: {
+  itemText: string
   onPick: (date: string) => void
   onCancel: () => void
 }) {
-  const [date, setDate] = useState(todayDateString())
-
+  const today = todayDateString()
   return (
-    <div className="flex items-center gap-2">
-      <input
-        type="date"
-        value={date}
-        min={todayDateString()}
-        onChange={(e) => setDate(e.target.value)}
-        className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100"
-      />
-      <button
-        onClick={() => onPick(date)}
-        className="rounded-full btn-primary px-3 py-1 text-xs font-medium text-white active:bg-blue-700"
-      >
-        Agendar
-      </button>
-      <button onClick={onCancel} className="text-xs text-slate-500 active:text-slate-300">
-        Cancelar
-      </button>
-    </div>
+    <DateSheet
+      icon="📅"
+      title="Agendar para quando?"
+      subtitle={itemText}
+      initialDate={today}
+      shortcuts={dateShortcuts(today, true)}
+      min={today}
+      confirmLabel="Agendar"
+      onCancel={onCancel}
+      onConfirm={onPick}
+    />
   )
 }
 
@@ -160,6 +155,7 @@ export function InboxView() {
               </div>
               {schedulingId === item.id && (
                 <SchedulePicker
+                  itemText={item.text}
                   onPick={(date) => {
                     scheduleAsTask(item, date)
                     setSchedulingId(null)

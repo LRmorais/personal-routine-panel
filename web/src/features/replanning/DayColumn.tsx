@@ -1,6 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ActionSheet } from '../../components/ActionSheet'
 import { ErrorBanner } from '../../components/ErrorBanner'
+import { DateSheet, dateShortcuts } from '../../components/DateSheet'
+import { Sheet, SheetCancel, SheetConfirm } from '../../components/Sheet'
 import { DragHandle, SortableList } from '../../components/SortableList'
 import { fireConfettiFrom } from '../../lib/confetti'
 import {
@@ -8,10 +10,19 @@ import {
   dayNumberLabel,
   formatDayLabel,
   shortWeekdayLabel,
+  todayDateString,
   tomorrowDateString,
   weekdayNumber,
 } from '../../lib/dates'
 import { REPLAN_REASONS, useReplanHistory, useTasks, type ReplanReason, type TaskItem } from './useTasks'
+
+const REASON_EMOJI: Record<ReplanReason, string> = {
+  ran_out_of_time: '⏰',
+  procrastinated: '🐌',
+  deprioritized: '⬇️',
+  blocked_by_other: '🚧',
+  other: '💬',
+}
 
 function PushTaskPanel({
   task,
@@ -26,19 +37,33 @@ function PushTaskPanel({
   const [note, setNote] = useState('')
 
   return (
-    <div className="rounded-lg border border-amber-800 bg-amber-950/40 p-3">
-      <p className="text-sm text-slate-200">Por que "{task.title}" não fechou hoje?</p>
-      <div className="mt-2 flex flex-wrap gap-2">
+    <Sheet
+      icon="⏭️"
+      title="Adiar para amanhã"
+      subtitle={`Por que "${task.title}" não fechou hoje?`}
+      onClose={onCancel}
+      footer={
+        <>
+          <SheetCancel onClick={onCancel} />
+          <SheetConfirm tone="warn" disabled={!reason} onClick={() => reason && onConfirm(reason, note)}>
+            Adiar para amanhã
+          </SheetConfirm>
+        </>
+      }
+    >
+      <div className="grid grid-cols-2 gap-2">
         {REPLAN_REASONS.map((r) => (
           <button
             key={r.value}
             onClick={() => setReason(r.value)}
-            className={`rounded-full border px-3 py-1 text-xs ${
+            aria-pressed={reason === r.value}
+            className={`flex items-center gap-2 rounded-2xl border px-3 py-3 text-left text-sm font-medium transition active:scale-[0.97] ${
               reason === r.value
-                ? 'border-blue-500 btn-primary text-white'
-                : 'border-slate-700 text-slate-300'
+                ? 'border-amber-400 bg-amber-500/15 text-amber-100'
+                : 'border-slate-700 bg-slate-800/60 text-slate-300'
             }`}
           >
+            <span className="text-lg">{REASON_EMOJI[r.value]}</span>
             {r.label}
           </button>
         ))}
@@ -47,22 +72,10 @@ function PushTaskPanel({
         type="text"
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        placeholder="Nota (opcional)"
-        className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500"
+        placeholder="Quer anotar algo? (opcional)"
+        className="mt-3 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-3 text-sm text-slate-100 placeholder:text-slate-500"
       />
-      <div className="mt-2 flex justify-end gap-3">
-        <button onClick={onCancel} className="text-sm text-slate-400 active:text-slate-200">
-          Cancelar
-        </button>
-        <button
-          onClick={() => reason && onConfirm(reason, note)}
-          disabled={!reason}
-          className="rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-medium text-white active:bg-amber-700 disabled:opacity-50"
-        >
-          Adiar para amanhã
-        </button>
-      </div>
-    </div>
+    </Sheet>
   )
 }
 
@@ -75,29 +88,17 @@ function DuplicateTaskPanel({
   onCancel: () => void
   onConfirm: (toDate: string) => void
 }) {
-  const [date, setDate] = useState(tomorrowDateString(task.planDate))
-
   return (
-    <div className="rounded-lg border border-purple-800 bg-purple-950/30 p-3">
-      <p className="text-sm text-slate-200">Duplicar "{task.title}" para qual dia?</p>
-      <div className="mt-2 flex items-center gap-2">
-        <input
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-100"
-        />
-        <button
-          onClick={() => onConfirm(date)}
-          className="shrink-0 rounded-lg bg-purple-600 px-3 py-1.5 text-sm font-medium text-white active:bg-purple-700"
-        >
-          Duplicar
-        </button>
-      </div>
-      <button onClick={onCancel} className="mt-2 text-sm text-slate-400 active:text-slate-200">
-        Cancelar
-      </button>
-    </div>
+    <DateSheet
+      icon="📑"
+      title="Duplicar para outro dia"
+      subtitle={task.title}
+      initialDate={tomorrowDateString(task.planDate)}
+      shortcuts={dateShortcuts(task.planDate)}
+      confirmLabel="Duplicar"
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   )
 }
 
@@ -110,33 +111,21 @@ function BulkDuplicatePanel({
   onCancel: () => void
   onConfirm: (toDate: string) => void
 }) {
-  const [date, setDate] = useState(tomorrowDateString())
-
   return (
-    <div className="mt-2 rounded-lg border border-purple-800 bg-purple-950/30 p-3">
-      <p className="text-sm text-slate-200">
-        Duplicar {count} tarefa{count === 1 ? '' : 's'} selecionada{count === 1 ? '' : 's'} para qual dia?
-      </p>
-      <div className="mt-2 flex items-center gap-2">
-        <input
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-100"
-        />
-        <button
-          onClick={() => onConfirm(date)}
-          className="shrink-0 rounded-lg bg-purple-600 px-3 py-1.5 text-sm font-medium text-white active:bg-purple-700"
-        >
-          Duplicar
-        </button>
-      </div>
-      <button onClick={onCancel} className="mt-2 text-sm text-slate-400 active:text-slate-200">
-        Cancelar
-      </button>
-    </div>
+    <DateSheet
+      icon="📑"
+      title="Duplicar selecionadas"
+      subtitle={`${count} tarefa${count === 1 ? '' : 's'} selecionada${count === 1 ? '' : 's'}`}
+      initialDate={tomorrowDateString()}
+      shortcuts={dateShortcuts(todayDateString())}
+      confirmLabel={`Duplicar ${count}`}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   )
 }
+
+const DURATION_PRESETS = [0.25, 0.5, 1, 1.5, 2, 3, 4]
 
 function DurationPanel({
   task,
@@ -150,9 +139,19 @@ function DurationPanel({
   const [hours, setHours] = useState(task.durationHours != null ? String(task.durationHours) : '')
 
   return (
-    <div className="rounded-lg border border-teal-800 bg-teal-950/30 p-3">
-      <p className="text-sm text-slate-200">Quantas horas durou "{task.title}"?</p>
-      <div className="mt-2 flex items-center gap-2">
+    <Sheet
+      icon="⏱️"
+      title="Quanto tempo levou?"
+      subtitle={task.title}
+      onClose={onCancel}
+      footer={
+        <>
+          <SheetCancel onClick={onCancel} />
+          <SheetConfirm onClick={() => onConfirm(hours.trim() === '' ? null : Number(hours))}>Salvar</SheetConfirm>
+        </>
+      }
+    >
+      <div className="flex items-center justify-center gap-2 rounded-2xl bg-slate-950 py-4">
         <input
           type="number"
           inputMode="decimal"
@@ -161,20 +160,28 @@ function DurationPanel({
           value={hours}
           onChange={(e) => setHours(e.target.value)}
           autoFocus
-          placeholder="Ex: 1.5"
-          className="w-20 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-100 placeholder:text-slate-500"
+          placeholder="0"
+          className="w-28 border-0 bg-transparent text-center text-4xl font-extrabold text-slate-50 placeholder:text-slate-700"
         />
-        <button
-          onClick={() => onConfirm(hours.trim() === '' ? null : Number(hours))}
-          className="shrink-0 rounded-lg bg-teal-600 px-3 py-1.5 text-sm font-medium text-white active:bg-teal-700"
-        >
-          Salvar
-        </button>
+        <span className="text-lg font-semibold text-slate-500">horas</span>
       </div>
-      <button onClick={onCancel} className="mt-2 text-sm text-slate-400 active:text-slate-200">
-        Cancelar
-      </button>
-    </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {DURATION_PRESETS.map((preset) => (
+          <button
+            key={preset}
+            onClick={() => setHours(String(preset))}
+            aria-pressed={Number(hours) === preset}
+            className={`rounded-full border px-3.5 py-1.5 text-sm font-medium active:scale-95 ${
+              Number(hours) === preset
+                ? 'border-blue-400 bg-blue-500/20 text-blue-100'
+                : 'border-slate-700 bg-slate-800/60 text-slate-300'
+            }`}
+          >
+            {preset}h
+          </button>
+        ))}
+      </div>
+    </Sheet>
   )
 }
 

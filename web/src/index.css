@@ -235,3 +235,17 @@ textarea:focus {
 .priority-glow-active {
   animation: priority-pulse-active 1.8s ease-in-out infinite;
 }
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.animate-sheet {
+  animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
