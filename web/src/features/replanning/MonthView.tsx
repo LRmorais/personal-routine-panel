@@ -17,8 +17,29 @@ import {
 import { fireConfetti } from '../../lib/confetti'
 import { useTasks, type TaskStatus } from './useTasks'
 
-type DaySummary = { pending: number; inProgress: number; done: number; notDone: number; priority: boolean }
+type DayTask = { title: string; status: TaskStatus; priority: boolean; order: number }
+type DaySummary = {
+  pending: number
+  inProgress: number
+  done: number
+  notDone: number
+  priority: boolean
+  tasks: DayTask[]
+}
 
+const STATUS_RANK: Record<TaskStatus, number> = { in_progress: 0, pending: 1, not_done: 2, done: 3 }
+const STATUS_BAR: Record<TaskStatus, string> = {
+  in_progress: 'bg-amber-400',
+  pending: 'bg-blue-400',
+  not_done: 'bg-red-400',
+  done: 'bg-emerald-400',
+}
+/** Priority first, then in progress, pending, not done, done. */
+function rankTask(t: DayTask) {
+  return (t.priority && t.status !== 'done' ? -1 : STATUS_RANK[t.status]) * 1e6 + t.order
+}
+
+const MAX_TITLES = 3
 const WEEKDAYS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom']
 
 /** Live per-day counts for every day shown in the month grid. */
@@ -38,18 +59,29 @@ function useMonthSummary(from: string, to: string) {
       (snapshot) => {
         const next: Record<string, DaySummary> = {}
         for (const d of snapshot.docs) {
-          const { planDate, status, priority } = d.data() as {
+          const { planDate, status, priority, title, order } = d.data() as {
             planDate: string
             status: TaskStatus
             priority?: boolean
+            title?: string
+            order?: number
           }
-          const e = (next[planDate] ??= { pending: 0, inProgress: 0, done: 0, notDone: 0, priority: false })
+          const e = (next[planDate] ??= {
+            pending: 0,
+            inProgress: 0,
+            done: 0,
+            notDone: 0,
+            priority: false,
+            tasks: [],
+          })
+          e.tasks.push({ title: title ?? '', status, priority: !!priority, order: order ?? 0 })
           if (status === 'done') e.done += 1
           else if (status === 'in_progress') e.inProgress += 1
           else if (status === 'not_done') e.notDone += 1
           else e.pending += 1
           if (priority && status !== 'done') e.priority = true
         }
+        for (const e of Object.values(next)) e.tasks.sort((a, b) => rankTask(a) - rankTask(b))
         setSummary(next)
       },
       (err) => console.error('useMonthSummary onSnapshot error', err),
@@ -238,7 +270,7 @@ export function MonthView({
             <button
               key={date}
               onClick={() => setSelected(date)}
-              className={`relative flex aspect-[4/5] min-w-0 flex-col items-center justify-between rounded-xl border p-1 ${
+              className={`relative flex h-[5.75rem] min-w-0 flex-col items-stretch overflow-hidden rounded-lg border p-1 ${
                 isToday
                   ? 'border-blue-400 bg-blue-500/15'
                   : overdue
@@ -246,25 +278,32 @@ export function MonthView({
                     : 'border-slate-800 bg-slate-900/50'
               } ${inMonth ? '' : 'opacity-35'} active:bg-slate-800`}
             >
-              <span
-                className={`text-xs font-semibold ${isToday ? 'text-blue-300' : 'text-slate-200'}`}
-              >
-                {Number(date.slice(8))}
-              </span>
-              {s?.priority && <span className="absolute right-0.5 top-0.5 text-[9px]">🔥</span>}
-              {allDone ? (
-                <span className="text-xs text-emerald-400">✓</span>
-              ) : total > 0 ? (
-                <span className="flex items-center gap-0.5">
-                  {s!.pending > 0 && <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />}
-                  {s!.inProgress > 0 && <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />}
-                  {s!.done > 0 && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
-                  {s!.notDone > 0 && <span className="h-1.5 w-1.5 rounded-full bg-red-400" />}
+              <div className="flex w-full items-center justify-between">
+                <span className={`text-xs font-bold ${isToday ? 'text-blue-300' : 'text-slate-200'}`}>
+                  {Number(date.slice(8))}
                 </span>
-              ) : (
-                <span className="h-1.5" />
-              )}
-              <span className="text-[10px] leading-none text-slate-500">{total > 0 ? total : ''}</span>
+                {allDone ? (
+                  <span className="text-[10px] text-emerald-400">✓</span>
+                ) : s?.priority ? (
+                  <span className="text-[9px]">🔥</span>
+                ) : null}
+              </div>
+              <div className="mt-0.5 flex w-full min-w-0 flex-1 flex-col gap-[2px] overflow-hidden">
+                {s?.tasks.slice(0, MAX_TITLES).map((t, i) => (
+                  <span
+                    key={i}
+                    className={`flex min-w-0 items-center gap-[3px] rounded-[4px] bg-slate-800/80 px-[3px] py-[1px] text-left text-[9px] leading-tight ${
+                      t.status === 'done' ? 'text-slate-500 line-through' : 'text-slate-200'
+                    }`}
+                  >
+                    <i className={`h-full w-[2px] shrink-0 self-stretch rounded-full ${STATUS_BAR[t.status]}`} />
+                    <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                  </span>
+                ))}
+                {total > MAX_TITLES && (
+                  <span className="text-left text-[9px] font-medium text-blue-300">+{total - MAX_TITLES}</span>
+                )}
+              </div>
             </button>
           )
         })}
