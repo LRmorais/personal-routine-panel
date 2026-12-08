@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { WorkClientList } from './WorkClientList'
+import { WorkNotesBoard } from './WorkNotesBoard'
 import { WorkTaskList } from './WorkTaskList'
 import { useWorkClients } from './useWorkClients'
 
@@ -19,6 +20,8 @@ export function WorkView() {
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-x-hidden overflow-y-auto p-4">
+      <WorkNotesBoard />
+
       <WorkClientList
         {...workClients}
         selectedClientId={selectedClientId}
