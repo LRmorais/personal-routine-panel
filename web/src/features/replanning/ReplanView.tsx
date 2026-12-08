@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { DayColumn } from './DayColumn'
-import { addDays, formatDayLabel, startOfWeek, todayDateString } from '../../lib/dates'
+import { addDays, formatDayLabel, startOfMonth, startOfWeek, todayDateString } from '../../lib/dates'
 import { useUpcomingTasks, type TaskItem } from './useTasks'
 import { WeekView } from './WeekView'
+import { MonthView } from './MonthView'
 import { TodayHero } from '../progress/TodayHero'
 
 function DayNavigator({
@@ -87,8 +88,9 @@ function UpcomingSection({
 
 export function ReplanView({ initialDate }: { initialDate?: string }) {
   const [viewDate, setViewDate] = useState(initialDate ?? todayDateString())
-  const [mode, setMode] = useState<'day' | 'week'>('day')
+  const [mode, setMode] = useState<'day' | 'week' | 'month'>('day')
   const [weekStart, setWeekStart] = useState(() => startOfWeek(initialDate ?? todayDateString()))
+  const [monthStart, setMonthStart] = useState(() => startOfMonth(initialDate ?? todayDateString()))
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-x-hidden p-4">
@@ -117,9 +119,31 @@ export function ReplanView({ initialDate }: { initialDate?: string }) {
         >
           Semana
         </button>
+        <button
+          onClick={() => {
+            setMonthStart(startOfMonth(viewDate))
+            setMode('month')
+          }}
+          className={`flex-1 rounded-md py-1.5 text-sm font-medium ${
+            mode === 'month' ? 'btn-primary text-white' : 'text-slate-400'
+          }`}
+        >
+          Mês
+        </button>
       </div>
 
       {mode === 'week' && <WeekView weekStart={weekStart} onChangeWeek={setWeekStart} />}
+
+      {mode === 'month' && (
+        <MonthView
+          monthStart={monthStart}
+          onChangeMonth={setMonthStart}
+          onOpenDay={(d) => {
+            setViewDate(d)
+            setMode('day')
+          }}
+        />
+      )}
 
       {mode === 'day' && (
         <>
