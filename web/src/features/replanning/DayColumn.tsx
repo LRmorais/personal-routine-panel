@@ -14,6 +14,7 @@ import {
   tomorrowDateString,
   weekdayNumber,
 } from '../../lib/dates'
+import { GroupSheet, useCollapsedGroups } from './taskGroups'
 import { REPLAN_REASONS, useReplanHistory, useTasks, type ReplanReason, type TaskItem } from './useTasks'
 
 const REASON_EMOJI: Record<ReplanReason, string> = {
@@ -479,6 +480,7 @@ export function DayColumn({
     pauseTask,
     markNotDone,
     setTaskPriority,
+    setTaskGroup,
     cancelTask,
     cancelTasks,
     pushTaskToTomorrow,
@@ -501,6 +503,11 @@ export function DayColumn({
   const [selectionMode, setSelectionMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkDuplicating, setBulkDuplicating] = useState(false)
+  const [newTaskGroup, setNewTaskGroup] = useState<string | null>(null)
+  const [pickingNewGroup, setPickingNewGroup] = useState(false)
+  const [groupingTaskId, setGroupingTaskId] = useState<string | null>(null)
+  const { collapsed, setGroupCollapsed } = useCollapsedGroups()
+  const groupingTask = tasks.find((t) => t.id === groupingTaskId) ?? null
   const menuTask = tasks.find((t) => t.id === menuTaskId) ?? null
 
   const toggleMultiDay = () => {
@@ -525,11 +532,13 @@ export function DayColumn({
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     if (useMultiDay) {
-      addTaskToDates(title, Array.from(selectedDates))
+      addTaskToDates(title, Array.from(selectedDates), newTaskGroup)
       setMultiDayOpen(false)
     } else {
-      addTask(title)
+      addTask(title, null, undefined, newTaskGroup)
     }
+    // Never let a freshly created task land hidden inside a closed group.
+    if (newTaskGroup && title.trim()) setGroupCollapsed(newTaskGroup, false)
     setTitle('')
   }
 
@@ -594,6 +603,131 @@ export function DayColumn({
   const done = tasks.filter((t) => t.status === 'done')
   const notDone = tasks.filter((t) => t.status === 'not_done')
 
+  // With no grouped task the day stays a single list. Otherwise: priority tasks on
+  // top (never hidden inside a group), then loose tasks, then one expander per group.
+  const hasGroups = pending.some((t) => t.group)
+  const top = hasGroups ? pending.filter((t) => t.priority) : []
+  const loose = hasGroups ? pending.filter((t) => !t.priority && !t.group) : pending
+  const groupNames = Array.from(
+    new Set(pending.filter((t) => !t.priority && t.group).map((t) => t.group as string)),
+  )
+
+  const renderPendingList = (list: TaskItem[]) => (
+    <SortableList
+      items={list}
+      onReorder={(from, to) => movePendingTask(list, from, to)}
+      rowClassName={(task) =>
+        pushingTaskId === task.id || duplicatingTaskId === task.id || editingTaskId === task.id
+          ? ''
+          : task.priority && task.status === 'in_progress'
+            ? 'priority-glow-active rounded-2xl border border-fuchsia-500/80 bg-gradient-to-br from-red-950/50 to-blue-950/50 px-3.5 py-3'
+            : task.priority
+            ? 'priority-glow rounded-2xl border border-red-500/80 bg-red-950/40 px-3.5 py-3'
+            : task.status === 'in_progress'
+            ? 'rounded-2xl border border-blue-500/70 bg-blue-950/40 px-3.5 py-3 shadow-[0_0_20px_-8px_rgb(139_92_246/0.8)]'
+            : 'card px-3.5 py-3'
+      }
+    >
+      {(task, dragHandleProps) =>
+        pushingTaskId === task.id ? (
+          <PushTaskPanel
+            task={task}
+            onCancel={() => setPushingTaskId(null)}
+            onConfirm={(reason, note) => {
+              pushTaskToTomorrow(task, reason, note)
+              setPushingTaskId(null)
+            }}
+          />
+        ) : duplicatingTaskId === task.id ? (
+          <DuplicateTaskPanel
+            task={task}
+            onCancel={() => setDuplicatingTaskId(null)}
+            onConfirm={(toDate) => onDuplicate(task, toDate)}
+          />
+        ) : editingTaskId === task.id ? (
+          <EditTaskPanel
+            task={task}
+            onCancel={() => setEditingTaskId(null)}
+            onSave={(newTitle) => {
+              updateTaskTitle(task.id, newTitle)
+              setEditingTaskId(null)
+            }}
+          />
+        ) : (
+          <>
+            <div className="flex items-center gap-3">
+              {selectionMode ? (
+                <button
+                  onClick={() => toggleSelected(task.id)}
+                  aria-label="Selecionar"
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 text-xs text-white ${
+                    selectedIds.has(task.id) ? 'border-purple-500 bg-purple-500' : 'border-slate-600'
+                  }`}
+                >
+                  {selectedIds.has(task.id) && '✓'}
+                </button>
+              ) : (
+                <button
+                  onClick={(e) => {
+                    fireConfettiFrom(e.currentTarget, pending.length === 1 ? 70 : 24)
+                    completeTask(task.id)
+                  }}
+                  aria-label="Concluir"
+                  className={`h-7 w-7 shrink-0 rounded-full border-2 transition active:scale-90 active:border-green-400 active:bg-green-500/30 ${
+                    task.status === 'in_progress' ? 'border-blue-400 bg-blue-500/30' : 'border-slate-500'
+                  }`}
+                />
+              )}
+              <button
+                onClick={() =>
+                  selectionMode
+                    ? toggleSelected(task.id)
+                    : setExpandedTaskId(expandedTaskId === task.id ? null : task.id)
+                }
+                className="min-w-0 flex-1 text-left text-slate-100"
+              >
+                {task.priority && (
+                  <span className="mr-1.5 inline-block animate-flame" aria-label="Prioridade">
+                    🔥
+                  </span>
+                )}
+                <span className="break-words">{task.title}</span>
+                {task.status === 'in_progress' && (
+                  <span className="ml-2 text-xs text-blue-400">em andamento</span>
+                )}
+                {task.pushCount > 0 && (
+                  <span className="ml-2 text-xs text-amber-400">adiada {task.pushCount}x</span>
+                )}
+                {task.durationHours != null && (
+                  <span className="ml-2 text-xs text-slate-500">⏱ {task.durationHours}h</span>
+                )}
+              </button>
+              {!selectionMode && (
+                <>
+                  <DragHandle dragHandleProps={dragHandleProps} />
+                  <button
+                    onClick={() => setMenuTaskId(task.id)}
+                    aria-label="Mais ações"
+                    className="shrink-0 px-1 text-lg leading-none text-slate-500 active:text-slate-300"
+                  >
+                    ⋯
+                  </button>
+                </>
+              )}
+            </div>
+            {!selectionMode && expandedTaskId === task.id && (
+              <TaskDetails
+                task={task}
+                onSaveNotes={(notes) => updateTaskNotes(task.id, notes)}
+                onSaveDuration={(hours) => updateTaskDuration(task.id, hours)}
+              />
+            )}
+          </>
+        )
+      }
+    </SortableList>
+  )
+
   return (
     <div className={boundedHeight ? 'flex h-full min-h-0 flex-col' : 'flex flex-col'}>
       {header}
@@ -627,6 +761,18 @@ export function DayColumn({
           {useMultiDay ? `Criar em ${selectedDates.size} dia${selectedDates.size === 1 ? "" : "s"}` : 'Adicionar'}
         </button>
       </form>
+
+      <button
+        type="button"
+        onClick={() => setPickingNewGroup(true)}
+        className={`mt-2 max-w-full self-start truncate rounded-full border px-3 py-1 text-xs font-medium ${
+          newTaskGroup
+            ? 'border-blue-400/60 bg-blue-500/20 text-blue-200'
+            : 'border-slate-800 text-slate-500 active:bg-slate-800'
+        }`}
+      >
+        📁 {newTaskGroup ?? 'Sem grupo'}
+      </button>
 
       {multiDayOpen && (
         <MultiDayPicker
@@ -722,119 +868,35 @@ export function DayColumn({
           />
         )}
 
-        <SortableList
-          items={pending}
-          onReorder={movePendingTask}
-          rowClassName={(task) =>
-            pushingTaskId === task.id || duplicatingTaskId === task.id || editingTaskId === task.id
-              ? ''
-              : task.priority && task.status === 'in_progress'
-                ? 'priority-glow-active rounded-2xl border border-fuchsia-500/80 bg-gradient-to-br from-red-950/50 to-blue-950/50 px-3.5 py-3'
-                : task.priority
-                ? 'priority-glow rounded-2xl border border-red-500/80 bg-red-950/40 px-3.5 py-3'
-                : task.status === 'in_progress'
-                ? 'rounded-2xl border border-blue-500/70 bg-blue-950/40 px-3.5 py-3 shadow-[0_0_20px_-8px_rgb(139_92_246/0.8)]'
-                : 'card px-3.5 py-3'
-          }
-        >
-          {(task, dragHandleProps) =>
-            pushingTaskId === task.id ? (
-              <PushTaskPanel
-                task={task}
-                onCancel={() => setPushingTaskId(null)}
-                onConfirm={(reason, note) => {
-                  pushTaskToTomorrow(task, reason, note)
-                  setPushingTaskId(null)
-                }}
-              />
-            ) : duplicatingTaskId === task.id ? (
-              <DuplicateTaskPanel
-                task={task}
-                onCancel={() => setDuplicatingTaskId(null)}
-                onConfirm={(toDate) => onDuplicate(task, toDate)}
-              />
-            ) : editingTaskId === task.id ? (
-              <EditTaskPanel
-                task={task}
-                onCancel={() => setEditingTaskId(null)}
-                onSave={(newTitle) => {
-                  updateTaskTitle(task.id, newTitle)
-                  setEditingTaskId(null)
-                }}
-              />
-            ) : (
-              <>
-                <div className="flex items-center gap-3">
-                  {selectionMode ? (
-                    <button
-                      onClick={() => toggleSelected(task.id)}
-                      aria-label="Selecionar"
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 text-xs text-white ${
-                        selectedIds.has(task.id) ? 'border-purple-500 bg-purple-500' : 'border-slate-600'
-                      }`}
-                    >
-                      {selectedIds.has(task.id) && '✓'}
-                    </button>
-                  ) : (
-                    <button
-                      onClick={(e) => {
-                        fireConfettiFrom(e.currentTarget, pending.length === 1 ? 70 : 24)
-                        completeTask(task.id)
-                      }}
-                      aria-label="Concluir"
-                      className={`h-7 w-7 shrink-0 rounded-full border-2 transition active:scale-90 active:border-green-400 active:bg-green-500/30 ${
-                        task.status === 'in_progress' ? 'border-blue-400 bg-blue-500/30' : 'border-slate-500'
-                      }`}
-                    />
-                  )}
-                  <button
-                    onClick={() =>
-                      selectionMode
-                        ? toggleSelected(task.id)
-                        : setExpandedTaskId(expandedTaskId === task.id ? null : task.id)
-                    }
-                    className="min-w-0 flex-1 text-left text-slate-100"
-                  >
-                    {task.priority && (
-                      <span className="mr-1.5 inline-block animate-flame" aria-label="Prioridade">
-                        🔥
-                      </span>
-                    )}
-                    <span className="break-words">{task.title}</span>
-                    {task.status === 'in_progress' && (
-                      <span className="ml-2 text-xs text-blue-400">em andamento</span>
-                    )}
-                    {task.pushCount > 0 && (
-                      <span className="ml-2 text-xs text-amber-400">adiada {task.pushCount}x</span>
-                    )}
-                    {task.durationHours != null && (
-                      <span className="ml-2 text-xs text-slate-500">⏱ {task.durationHours}h</span>
-                    )}
-                  </button>
-                  {!selectionMode && (
-                    <>
-                      <DragHandle dragHandleProps={dragHandleProps} />
-                      <button
-                        onClick={() => setMenuTaskId(task.id)}
-                        aria-label="Mais ações"
-                        className="shrink-0 px-1 text-lg leading-none text-slate-500 active:text-slate-300"
-                      >
-                        ⋯
-                      </button>
-                    </>
-                  )}
-                </div>
-                {!selectionMode && expandedTaskId === task.id && (
-                  <TaskDetails
-                    task={task}
-                    onSaveNotes={(notes) => updateTaskNotes(task.id, notes)}
-                    onSaveDuration={(hours) => updateTaskDuration(task.id, hours)}
-                  />
+        {top.length > 0 && renderPendingList(top)}
+        {loose.length > 0 && renderPendingList(loose)}
+
+        {groupNames.map((name) => {
+          const list = pending.filter((t) => !t.priority && t.group === name)
+          const all = tasks.filter((t) => t.group === name)
+          const doneCount = all.filter((t) => t.status === 'done').length
+          // Selecting needs every task visible.
+          const isOpen = selectionMode || !collapsed.has(name)
+          return (
+            <section key={name} className="rounded-2xl border border-slate-800 bg-slate-900/50">
+              <button
+                onClick={() => setGroupCollapsed(name, isOpen)}
+                aria-expanded={isOpen}
+                className="flex w-full items-center gap-2 px-3.5 py-3 text-left"
+              >
+                <span className={`text-slate-500 transition-transform ${isOpen ? 'rotate-90' : ''}`}>▸</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-100">{name}</span>
+                {!isOpen && list.some((t) => t.status === 'in_progress') && (
+                  <span className="text-xs text-blue-400">em andamento</span>
                 )}
-              </>
-            )
-          }
-        </SortableList>
+                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
+                  {doneCount}/{all.length}
+                </span>
+              </button>
+              {isOpen && <div className="flex flex-col gap-2 px-2 pb-2">{renderPendingList(list)}</div>}
+            </section>
+          )
+        })}
 
         {done.length > 0 && (
           <div className="mt-4">
@@ -939,6 +1001,30 @@ export function DayColumn({
         )}
       </div>
 
+      {pickingNewGroup && (
+        <GroupSheet
+          current={newTaskGroup}
+          subtitle="Para as próximas tarefas que você criar aqui."
+          onClose={() => setPickingNewGroup(false)}
+          onPick={(group) => {
+            setNewTaskGroup(group)
+            setPickingNewGroup(false)
+          }}
+        />
+      )}
+      {groupingTask && (
+        <GroupSheet
+          current={groupingTask.group ?? null}
+          subtitle={groupingTask.title}
+          onClose={() => setGroupingTaskId(null)}
+          onPick={(group) => {
+            setTaskGroup(groupingTask.id, group)
+            if (group) setGroupCollapsed(group, false)
+            setGroupingTaskId(null)
+          }}
+        />
+      )}
+
       {menuTask && (
         <ActionSheet
           title={menuTask.title}
@@ -959,6 +1045,7 @@ export function DayColumn({
                   menuTask.status === 'in_progress'
                     ? { label: 'Pausar', onClick: () => pauseTask(menuTask.id) }
                     : { label: 'Iniciar', onClick: () => startTask(menuTask.id) },
+                  { label: 'Mover para grupo', icon: '📁', onClick: () => setGroupingTaskId(menuTask.id) },
                   { label: 'Duplicar para outro dia', onClick: () => setDuplicatingTaskId(menuTask.id) },
                   { label: 'Adiar para amanhã', onClick: () => setPushingTaskId(menuTask.id) },
                   { label: 'Marcar como não feita', onClick: () => markNotDone(menuTask.id) },

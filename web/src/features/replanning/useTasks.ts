@@ -18,7 +18,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../../auth/AuthGate'
 import { db } from '../../firebase'
 import { todayDateString, tomorrowDateString } from '../../lib/dates'
-import { reorderItem, sortByOrder } from '../../lib/reorder'
+import { sortByOrder } from '../../lib/reorder'
 import { capitalizeFirst } from '../../lib/text'
 
 export type TaskStatus = 'pending' | 'in_progress' | 'done' | 'not_done'
@@ -52,6 +52,8 @@ export type TaskItem = {
   sourceWorkTaskId?: string | null
   /** Top priority ("fogo"). Only one level for now. */
   priority?: boolean
+  /** Optional user-defined group; pending tasks are shown under an expander per group. */
+  group?: string | null
 }
 
 export type ReplanHistoryEntry = {
@@ -117,7 +119,12 @@ export function useTasks(date: string = todayDateString()) {
     )
   }, [user.uid, date])
 
-  const addTask = (title: string, sourceInboxItemId: string | null = null, planDate?: string) => {
+  const addTask = (
+    title: string,
+    sourceInboxItemId: string | null = null,
+    planDate?: string,
+    group: string | null = null,
+  ) => {
     const capitalized = capitalizeFirst(title)
     if (!capitalized) return
     const resolvedPlanDate = planDate ?? date
@@ -138,13 +145,14 @@ export function useTasks(date: string = todayDateString()) {
       status: 'pending' satisfies TaskStatus,
       pushCount: 0,
       sourceInboxItemId,
+      group,
       ...(resolvedPlanDate === date ? { order } : {}),
       createdAt: serverTimestamp(),
     })
   }
 
   /** Creates the same task once per date, each landing at the top of that day's queue. */
-  const addTaskToDates = async (title: string, dates: string[]) => {
+  const addTaskToDates = async (title: string, dates: string[], group: string | null = null) => {
     const capitalized = capitalizeFirst(title)
     const uniqueDates = Array.from(new Set(dates))
     if (!capitalized || uniqueDates.length === 0) return
@@ -169,6 +177,7 @@ export function useTasks(date: string = todayDateString()) {
         status: 'pending' satisfies TaskStatus,
         pushCount: 0,
         sourceInboxItemId: null,
+        group,
         order: topOrders[i],
         createdAt: serverTimestamp(),
       })
@@ -205,6 +214,9 @@ export function useTasks(date: string = todayDateString()) {
 
   const setTaskPriority = (id: string, priority: boolean) =>
     updateDoc(doc(db, 'users', user.uid, 'tasks', id), { priority })
+
+  const setTaskGroup = (id: string, group: string | null) =>
+    updateDoc(doc(db, 'users', user.uid, 'tasks', id), { group })
 
   const markNotDone = (id: string) =>
     updateDoc(doc(db, 'users', user.uid, 'tasks', id), {
@@ -245,6 +257,7 @@ export function useTasks(date: string = todayDateString()) {
         pushCount: 0,
         sourceInboxItemId: null,
         priority: task.priority ?? false,
+        group: task.group ?? null,
         order: baseOrder + i,
         createdAt: serverTimestamp(),
       })
@@ -271,9 +284,24 @@ export function useTasks(date: string = todayDateString()) {
     return batch.commit()
   }
 
-  const movePendingTask = (fromIndex: number, toIndex: number) => {
+  /**
+   * Reorders within one visible list (priority, loose or a group). The moved
+   * tasks only trade places among the slots that list already occupies.
+   */
+  const movePendingTask = (list: TaskItem[], fromIndex: number, toIndex: number) => {
     const activeTasks = tasks.filter((t) => t.status === 'pending' || t.status === 'in_progress')
-    return reorderItem(db, ['users', user.uid, 'tasks'], activeTasks, fromIndex, toIndex)
+    const reordered = [...list]
+    const [moved] = reordered.splice(fromIndex, 1)
+    if (!moved) return
+    reordered.splice(toIndex, 0, moved)
+    const inList = new Set(list.map((t) => t.id))
+    let next = 0
+    const merged = activeTasks.map((t) => (inList.has(t.id) ? reordered[next++] : t))
+    const batch = writeBatch(db)
+    merged.forEach((t, i) => {
+      if (t.order !== i) batch.update(doc(db, 'users', user.uid, 'tasks', t.id), { order: i })
+    })
+    return batch.commit()
   }
 
   return {
@@ -287,6 +315,7 @@ export function useTasks(date: string = todayDateString()) {
     pauseTask,
     markNotDone,
     setTaskPriority,
+    setTaskGroup,
     cancelTask,
     cancelTasks,
     pushTaskToTomorrow,
