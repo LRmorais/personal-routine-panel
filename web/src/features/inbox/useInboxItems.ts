@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -11,6 +12,7 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore'
 import { useEffect, useRef, useState } from 'react'
 import { db } from '../../firebase'
@@ -107,6 +109,19 @@ export function useInboxItems() {
 
   const discardItem = (id: string) => deleteDoc(doc(db, 'users', user.uid, 'inboxItems', id))
 
+  /** Deletes every resolved item, including those beyond the ones listed on screen. */
+  const clearResolvedItems = async () => {
+    const snapshot = await getDocs(
+      query(collection(db, 'users', user.uid, 'inboxItems'), where('status', '==', 'resolved')),
+    )
+    // Firestore caps a batch at 500 writes.
+    for (let i = 0; i < snapshot.docs.length; i += 500) {
+      const batch = writeBatch(db)
+      snapshot.docs.slice(i, i + 500).forEach((d) => batch.delete(d.ref))
+      await batch.commit()
+    }
+  }
+
   const markConvertedToTask = (id: string, taskId: string) =>
     updateDoc(doc(db, 'users', user.uid, 'inboxItems', id), {
       status: 'converted_to_task',
@@ -124,6 +139,7 @@ export function useInboxItems() {
     addItem,
     resolveItem,
     discardItem,
+    clearResolvedItems,
     markConvertedToTask,
     moveItem,
   }

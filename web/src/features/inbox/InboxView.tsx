@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ActionSheet } from '../../components/ActionSheet'
+import { ConfirmSheet } from '../../components/ConfirmSheet'
 import { DateSheet, dateShortcuts } from '../../components/DateSheet'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { DragHandle, SortableList } from '../../components/SortableList'
@@ -46,11 +47,13 @@ export function InboxView() {
     addItem,
     resolveItem,
     discardItem,
+    clearResolvedItems,
     markConvertedToTask,
     moveItem,
   } = useInboxItems()
   const { addTask } = useTasks()
   const [text, setText] = useState('')
+  const [confirmingClear, setConfirmingClear] = useState(false)
   const [schedulingId, setSchedulingId] = useState<string | null>(null)
   const [menuItemId, setMenuItemId] = useState<string | null>(null)
   const [sortMode, setSortMode] = useState<'manual' | 'date'>('manual')
@@ -169,9 +172,17 @@ export function InboxView() {
 
         {resolvedItems.length > 0 && (
           <>
-            <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Resolvidos · {resolvedItems.length}
-            </p>
+            <div className="mt-4 flex items-center justify-between">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Resolvidos · {resolvedItems.length}
+              </p>
+              <button
+                onClick={() => setConfirmingClear(true)}
+                className="rounded-full bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-300 active:bg-slate-700"
+              >
+                🧹 Limpar
+              </button>
+            </div>
             {resolvedItems.map((item) => (
               <div
                 key={item.id}
@@ -196,6 +207,20 @@ export function InboxView() {
           </>
         )}
       </div>
+
+      {confirmingClear && (
+        <ConfirmSheet
+          icon="🧹"
+          title="Limpar resolvidos?"
+          message="Todos os itens resolvidos da captura rápida serão excluídos definitivamente. Os pendentes continuam aqui."
+          confirmLabel="Limpar"
+          onCancel={() => setConfirmingClear(false)}
+          onConfirm={() => {
+            setConfirmingClear(false)
+            clearResolvedItems().catch((err) => console.error('clearResolvedItems error', err))
+          }}
+        />
+      )}
 
       {menuItem && (
         <ActionSheet
